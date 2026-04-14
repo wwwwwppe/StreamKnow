@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+.codex
+
+# Local runtime artifacts
+data/cache/*
+data/reports/*
+data/sources/*
+data/tasks/*
+
+# Keep placeholder files
+!data/cache/.gitkeep
+!data/reports/.gitkeep
+!data/sources/.gitkeep
+!data/tasks/.gitkeep
