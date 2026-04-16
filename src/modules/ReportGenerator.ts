@@ -86,7 +86,7 @@ export class ReportGenerator {
       "",
       "## TODO",
       "- Replace heuristic analysis with a model-backed pass behind explicit budget controls.",
-      "- Improve source extraction for real-world HTML and local document inputs.",
+      "- Improve fallback extraction for noisy HTML pages and add local document input support.",
       "- Consider SQLite once task/source indexing becomes cumbersome with file-backed storage."
     ].join("\n");
   }

@@ -8,7 +8,7 @@ The current MVP is intentionally narrow:
 
 - Accept a topic string and one or more URLs from the CLI
 - Create a single research task and persist task state locally
-- Fetch URL content when available, with cache-first storage under `data/`
+- Fetch real webpage content for URL inputs, extract readable text, and store cache/source artifacts under `data/`
 - Run a lightweight analysis pass without heavy orchestration
 - Generate a Markdown report plus JSON task/source artifacts
 - Track a small cost budget for medium/high-cost operations
@@ -18,7 +18,7 @@ What it does not do yet:
 - Autonomous loops or hourly schedulers
 - Multi-agent orchestration
 - Heavy RAG, graph databases, Redis, or Postgres
-- Production-grade web extraction or advanced model routing
+- Browser-rendered JS extraction, login/session scraping, or advanced model routing
 
 ## Folder Structure
 
@@ -65,6 +65,29 @@ npm start -- --topic "Open-source browser agents" --url https://example.com --ur
 ```
 
 The CLI writes task metadata, source snapshots, cache entries, and reports into `data/`.
+
+For URL inputs, StreamKnow now:
+
+- Performs a real HTTP fetch with the local Node runtime
+- Stores the original response body as `rawContent`
+- Extracts a readable text snapshot into `cleanedContent`
+- Reuses successful fetches from `data/cache/`
+- Records fetch failures in source notes without caching the failure
+
+## Web Fetching Notes
+
+The webpage fetcher is intentionally lightweight:
+
+- HTML pages use a simple extraction pass that prefers `<main>` or `<article>` when present
+- Scripts, styles, templates, SVGs, and obvious markup noise are removed before text extraction
+- If no strong article region is found, StreamKnow falls back to a broad HTML-to-text sanitization pass
+- Plain text responses are stored directly after whitespace cleanup
+
+Current limitations:
+
+- It does not execute JavaScript, so heavily client-rendered pages may return thin content
+- It does not do site-specific extraction or full readability scoring
+- It may keep some navigation/footer text on messy pages when the fallback path is used
 
 ## Notes
 

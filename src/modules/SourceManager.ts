@@ -3,14 +3,16 @@ import path from "node:path";
 
 import type { ResearchSource, ResearchTask } from "../types/index.js";
 import { ensureDir, readJsonFile, writeJsonFile } from "../utils/fs.js";
-import { sanitizeText } from "../utils/text.js";
+import { extractWebpageContent, sanitizeText } from "../utils/text.js";
 import { nowIso } from "../utils/time.js";
 
 interface CachedSourceRecord {
   url: string;
   title: string;
-  content: string;
+  rawContent: string;
+  cleanedContent: string;
   fetchedAt: string;
+  notes?: string[];
 }
 
 export class SourceManager {
@@ -57,34 +59,72 @@ export class SourceManager {
     const cached = await readJsonFile<CachedSourceRecord>(cachedPath);
 
     if (cached) {
-      const source = this.toSource(taskId, sourceId, url, cached.title, cached.content, cached.fetchedAt, true);
+      const source = this.toSource(
+        taskId,
+        sourceId,
+        url,
+        cached.title,
+        cached.rawContent,
+        cached.cleanedContent,
+        cached.fetchedAt,
+        true,
+        cached.notes ?? []
+      );
       await this.saveSource(source);
       return source;
     }
 
     let rawContent = "";
+    let cleanedContent = "";
     let title = url;
     const notes: string[] = [];
+    let shouldCache = false;
 
     try {
       const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+      }
+
       rawContent = await response.text();
-      title = this.extractTitle(rawContent) ?? url;
+      const extracted = this.extractFetchedContent(response.headers.get("content-type"), rawContent);
+      cleanedContent = extracted.cleanedContent;
+      title = extracted.title ?? url;
+      shouldCache = true;
+
+      if (!cleanedContent) {
+        notes.push("Readable extraction was limited; falling back to a broad text sanitization pass.");
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown fetch error";
       notes.push(`Fetch failed: ${message}`);
       rawContent = `Unable to fetch ${url}.`;
+      cleanedContent = sanitizeText(rawContent);
     }
 
     const fetchedAt = nowIso();
-    const source = this.toSource(taskId, sourceId, url, title, rawContent, fetchedAt, false, notes);
-
-    await writeJsonFile(cachedPath, {
+    const source = this.toSource(
+      taskId,
+      sourceId,
       url,
       title,
-      content: rawContent,
-      fetchedAt
-    });
+      rawContent,
+      cleanedContent,
+      fetchedAt,
+      false,
+      notes
+    );
+
+    if (shouldCache) {
+      await writeJsonFile(cachedPath, {
+        url,
+        title,
+        rawContent,
+        cleanedContent,
+        fetchedAt,
+        notes
+      });
+    }
     await this.saveSource(source);
     return source;
   }
@@ -95,6 +135,7 @@ export class SourceManager {
     url: string,
     title: string,
     rawContent: string,
+    cleanedContent: string,
     fetchedAt: string,
     fromCache: boolean,
     notes: string[] = []
@@ -106,7 +147,7 @@ export class SourceManager {
       location: url,
       kind: "url",
       rawContent,
-      cleanedContent: sanitizeText(rawContent),
+      cleanedContent,
       fetchedAt,
       fromCache,
       notes
@@ -122,8 +163,23 @@ export class SourceManager {
     return crypto.createHash("sha256").update(url).digest("hex");
   }
 
-  private extractTitle(input: string): string | undefined {
-    const match = input.match(/<title[^>]*>(.*?)<\/title>/is);
-    return match?.[1]?.trim();
+  private extractFetchedContent(contentType: string | null, rawContent: string): {
+    cleanedContent: string;
+    title?: string;
+  } {
+    if (contentType?.includes("text/html") || /<html[\s>]|<body[\s>]|<article[\s>]|<main[\s>]/i.test(rawContent)) {
+      const extracted = extractWebpageContent(rawContent);
+      return {
+        cleanedContent: extracted.text,
+        title: extracted.title
+      };
+    }
+
+    const cleanedContent = sanitizeText(rawContent);
+    const firstLine = cleanedContent.split("\n").find(Boolean);
+    return {
+      cleanedContent,
+      title: firstLine?.slice(0, 120).trim()
+    };
   }
 }

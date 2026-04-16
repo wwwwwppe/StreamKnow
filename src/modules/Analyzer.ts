@@ -74,7 +74,7 @@ export class Analyzer {
   private buildOpenQuestions(task: ResearchTask, sources: ResearchSource[]): string[] {
     const questions = [
       `Which additional sources would improve confidence for "${task.inputPayload.topic}"?`,
-      "Should a future version add stronger content extraction for HTML pages?",
+      "Should a future version add stronger readability heuristics for noisy HTML pages?",
       "When should the analyzer escalate to a higher-cost model-backed pass?"
     ];
 
